@@ -126,6 +126,48 @@ def get_pack_price(pack_name: str) -> int:
         return 150
 
 
+# Gives each rarity a number so cards can be sorted (lower = better)
+def get_rarity_rank(rarity: str) -> int:
+
+    if rarity == "Legendary":
+        return 0
+
+    elif rarity == "Rare":
+        return 1
+
+    elif rarity == "Uncommon":
+        return 2
+
+    else:
+        return 3
+
+
+# Returns the collection's index numbers in the chosen sort order.
+# Indexes are sorted (not the cards themselves) so "VIEW CARD DETAILS"
+# still points to the right card in state.collection.
+def get_sorted_indexes(cards: list[BaseballCard], sort_by: str) -> list[int]:
+
+    indexes = list(range(len(cards)))
+
+    if sort_by == "Alphabetical (A-Z)":
+        indexes.sort(key=lambda i: cards[i].player_name.lower())
+
+    elif sort_by == "Alphabetical (Z-A)":
+        indexes.sort(key=lambda i: cards[i].player_name.lower(), reverse=True)
+
+    elif sort_by == "Rarity (Best First)":
+        indexes.sort(key=lambda i: (get_rarity_rank(cards[i].rarity),
+                                    cards[i].player_name.lower()))
+
+    elif sort_by == "Rarity (Common First)":
+        indexes.sort(key=lambda i: (-get_rarity_rank(cards[i].rarity),
+                                    cards[i].player_name.lower()))
+
+    # "Order Collected" keeps the original order
+
+    return indexes
+
+
 # Creates the navigation buttons used on the pages
 def navigation():
     return [
@@ -133,6 +175,7 @@ def navigation():
         Button("PACK SHOP", "pack_shop"),
         Button("MY COLLECTION", "collection"),
         Button("SEARCH", "search_cards"),
+        Button("ADD FUNDS", "add_funds_page"),
         "\n",
         HorizontalRule()
     ]
@@ -164,6 +207,7 @@ def index(state: State) -> Page:
         Button("OPEN A PACK", "select_pack"),
         Button("VIEW MY COLLECTION", "collection"),
         Button("SEARCH PLAYERS", "search_cards"),
+        Button("ADD FUNDS", "add_funds_page"),
 
         HorizontalRule(),
         "Good luck finding your favorite players!"
@@ -234,6 +278,7 @@ def open_pack(state: State, pack_choice: str) -> Page:
             Header("NOT ENOUGH COINS"),
             "You need " + str(price) + " coins to open this pack.",
             "You currently have " + str(state.coins) + " coins.",
+            Button("ADD FUNDS", "add_funds_page"),
             Button("BACK TO SHOP", "pack_shop")
         ])
 
@@ -282,7 +327,11 @@ def open_pack(state: State, pack_choice: str) -> Page:
 
 # COLLECTION PAGE
 @route
-def collection(state: State, favorites_only: bool = False) -> Page:
+def collection(
+    state: State,
+    favorites_only: bool = False,
+    sort_by: str = "Order Collected"
+) -> Page:
 
     content = navigation() + [
         Header("MY BASEBALL CARD COLLECTION"),
@@ -290,15 +339,29 @@ def collection(state: State, favorites_only: bool = False) -> Page:
         "Check the box to show only your favorite cards.",
 
         CheckBox("favorites_only", favorites_only),
-        Button("APPLY FILTER", "collection"),
+
+        "Sort by:",
+        SelectBox(
+            "sort_by",
+            [
+                "Order Collected",
+                "Alphabetical (A-Z)",
+                "Alphabetical (Z-A)",
+                "Rarity (Best First)",
+                "Rarity (Common First)"
+            ],
+            sort_by
+        ),
+
+        Button("APPLY", "collection"),
 
         HorizontalRule()
     ]
 
     found = False
 
-    # Goes through every card in the collection
-    for i in range(len(state.collection)):
+    # Goes through every card in the chosen sort order
+    for i in get_sorted_indexes(state.collection, sort_by):
 
         card = state.collection[i]
 
@@ -429,6 +492,39 @@ def search_cards(state: State, player_search: str = "") -> Page:
     content.append(Button("BACK TO COLLECTION", "collection"))
 
     return Page(state, content)
+
+
+# ADD FUNDS PAGE
+@route
+def add_funds_page(state: State) -> Page:
+
+    return Page(state, navigation() + [
+        Header("ADD FUNDS"),
+        "Running low? Add more coins so you never run out!",
+        "Your Coins: " + str(state.coins),
+
+        HorizontalRule(),
+
+        Button("+100 COINS", "add_funds", [Argument("amount", 100)]),
+        Button("+250 COINS", "add_funds", [Argument("amount", 250)]),
+        Button("+500 COINS", "add_funds", [Argument("amount", 500)]),
+        Button("+1000 COINS", "add_funds", [Argument("amount", 1000)]),
+
+        HorizontalRule(),
+
+        Button("GO TO PACK SHOP", "select_pack"),
+        Button("BACK HOME", "index")
+    ])
+
+
+# ADDS COINS TO THE USER'S ACCOUNT
+@route
+def add_funds(state: State, amount: int) -> Page:
+
+    if amount > 0:
+        state.coins = state.coins + amount
+
+    return add_funds_page(state)
 
 
 # STARTS THE WEBSITE
